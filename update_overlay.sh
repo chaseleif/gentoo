@@ -18,10 +18,13 @@ for category in * ; do
   [ -d "${repodir}/${category}" ] || mkdir "${repodir}/${category}"
   pushd "$category" >/dev/null || exit
   for atom in * ; do
-    [ -d "$atom" ] || continue
     printf "  %s/%s::%s\n" "$category" "$atom" "$reponame"
-    rm -rf "${repodir:?}/${category}/${atom}"
-    cp -R "$atom" "${repodir}/${category}/"
+    if [ -d "$atom" ] ; then
+      rm -rf "${repodir:?}/${category}/${atom}"
+      cp -R "$atom" "${repodir}/${category}/"
+    else
+      cp "$atom" "${repodir}/${category}/"
+    fi
   done
   popd >/dev/null || exit
 done
