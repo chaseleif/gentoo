@@ -3,15 +3,15 @@
 
 EAPI=8
 
-FIREFOX_PATCHSET="firefox-159-patches-02.tar.xz"
+FIREFOX_PATCHSET="firefox-161-patches-01.tar.xz"
 
 LLVM_COMPAT=( 22 23 )
 
 # This will also filter rust versions that don't match LLVM_COMPAT in the non-clang path; this is fine.
 RUST_NEEDS_LLVM=1
-RUST_MIN_VER=1.91.0
+RUST_MIN_VER=1.95.0
 
-PYTHON_COMPAT=( python3_{12..14} )
+PYTHON_COMPAT=( python3_{12..15} )
 PYTHON_REQ_USE="ncurses,sqlite,ssl"
 
 VIRTUALX_REQUIRED="manual"
@@ -107,7 +107,7 @@ COMMON_DEPEND="${FF_ONLY_DEPEND}
 	>=app-accessibility/at-spi2-core-2.46.0:2
 	dev-libs/glib:2
 	dev-libs/libffi:=
-	>=dev-libs/nss-3.132
+	>=dev-libs/nss-3.133
 	>=dev-libs/nspr-4.39
 	media-libs/alsa-lib
 	media-libs/fontconfig
@@ -121,9 +121,7 @@ COMMON_DEPEND="${FF_ONLY_DEPEND}
 	x11-libs/libdrm
 	x11-libs/pango
 	x11-libs/pixman
-	dbus? (
-		sys-apps/dbus
-	)
+	dbus? ( sys-apps/dbus )
 	jack? ( virtual/jack )
 	pulseaudio? (
 		|| (
@@ -515,7 +513,6 @@ src_unpack() {
 src_prepare() {
 	# Workaround for bgo#915651 and bmo#1988166 on musl
 	if use elibc_glibc ; then
-		rm -v "${WORKDIR}"/firefox-patches/*bgo-748849-RUST_TARGET_override.patch || die
 		rm -v "${WORKDIR}"/firefox-patches/*bgo-967694-musl-prctrl-exception-on-musl.patch || die
 	fi
 
@@ -739,22 +736,20 @@ src_configure() {
 		--with-unsigned-addon-scopes=app,system
 
 	# Librewolf
+	mozconfig_add_options_ac 'LibreWolf' \
+		--disable-default-browser-agent \
+		--enable-proxy-bypass-protection
+
 	mozconfig_add_options_ac 'LibreWolf Branding' \
 		--with-app-name="librewolf" \
+		--with-distribution-id='net.librewolf' \
 		--with-app-basename="librewolf" \
 		--with-branding=browser/branding/librewolf
 	export MOZ_APP_REMOTINGNAME=LibreWolf
+	export MOZ_PKG_VERSION=
 
-	# I really have know idea if this is actually doing anything.
 	mozconfig_add_options_ac 'LibreWolf Localization' \
 		--with-l10n-base=$PWD/lw/l10n
-
-	## Controlled via 'telemetry' IUSE
-	# mozconfig_add_options_mk 'LibreWolf Disable Telemetry' \
-	# 	MOZ_CRASHREPORTER=0 \
-	# 	MOZ_DATA_REPORTING=0 \
-	# 	MOZ_SERVICES_HEALTHREPORT=0 \
-	# 	MOZ_TELEMETRY_REPORTING=0
 
 	export MOZ_REQUIRE_SIGNING=
 
@@ -1186,7 +1181,7 @@ src_install() {
 
 	# Force hwaccel prefs if USE=hwaccel is enabled
 	if use hwaccel ; then
-		cat "${FILESDIR}"/gentoo-hwaccel-prefs.js-r6 \
+		cat "${FILESDIR}"/gentoo-hwaccel-prefs.js-r7 \
 		>>"${GENTOO_PREFS}" \
 		|| die "failed to add prefs to force hardware-accelerated rendering to all-gentoo.js"
 
