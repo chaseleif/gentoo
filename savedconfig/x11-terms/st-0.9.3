@@ -241,8 +241,10 @@ static Shortcut shortcuts[] = {
   { MODKEY,               XK_Return,      fullscreen,     {.i =  0} },
   { TERMMOD,              XK_Return,      newterm,        {.i =  0} },
   { TERMMOD,              XK_N,           newterm,        {.i =  0} },
-  { ShiftMask,            XK_Page_Up,     kscroll,        {.i =  1} },
-  { ShiftMask,            XK_Page_Down,   kscroll,        {.i =  -1} },
+  { ShiftMask,            XK_Up,          kscroll,        {.i =  1} },
+  { ShiftMask,            XK_Down,        kscroll,        {.i =  -1} },
+  { ShiftMask,            XK_Page_Up,     kscroll,        {.i =  42} },
+  { ShiftMask,            XK_Page_Down,   kscroll,        {.i =  -42} },
   { ShiftMask,            XK_Home,        kscroll,        {.i =  1000000} },
   { ShiftMask,            XK_End,         kscroll,        {.i =  -1000000} },
 };

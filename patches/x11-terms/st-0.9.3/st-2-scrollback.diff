@@ -1,5 +1,5 @@
 diff --git a/st.c b/st.c
-index 18efdc3..c46b564 100644
+index 18efdc3..872efbf 100644
 --- a/st.c
 +++ b/st.c
 @@ -5,6 +5,7 @@
@@ -656,7 +656,7 @@ index 18efdc3..c46b564 100644
  	if (bp != end || bp->u != ' ') {
  		for ( ; bp <= end; ++bp)
  			tprinter(buf, utf8encode(bp->u, buf));
-@@ -2195,6 +2628,20 @@ tdeftran(char ascii)
+@@ -2195,6 +2628,27 @@ tdeftran(char ascii)
  	}
  }
  
@@ -667,7 +667,14 @@ index 18efdc3..c46b564 100644
 +	uint64_t newstart;
 +
 +	oldstart = sb_view_start();
-+	sb.view_offset += arg->i;
++	switch(arg->i) {
++		case -42:
++			sb.view_offset -= term.row - 1; break;
++		case 42:
++			sb.view_offset += term.row - 1; break;
++		default:
++			sb.view_offset += arg->i; break;
++	}
 +	LIMIT(sb.view_offset, 0, sb.len);
 +	newstart = sb_view_start();
 +	selscrollback(oldstart - newstart);
@@ -677,7 +684,7 @@ index 18efdc3..c46b564 100644
  void
  tdectest(char c)
  {
-@@ -2600,83 +3047,136 @@ twrite(const char *buf, int buflen, int show_ctrl)
+@@ -2600,83 +3054,136 @@ twrite(const char *buf, int buflen, int show_ctrl)
  void
  tresize(int col, int row)
  {
@@ -772,7 +779,7 @@ index 18efdc3..c46b564 100644
 +		if (needs_reflow) {
 +			sb_resize(col);
 +		} else {
-+			/* If we don't reflow, we still need to reset the view 
++			/* If we don't reflow, we still need to reset the view
 +			 * because sb_pop_screen() might change the history length. */
 +			sb.view_offset = 0;
 +		}
@@ -874,7 +881,7 @@ index 18efdc3..c46b564 100644
  }
  
  void
-@@ -2689,13 +3189,15 @@ void
+@@ -2689,13 +3196,15 @@ void
  drawregion(int x1, int y1, int x2, int y2)
  {
  	int y;
@@ -891,7 +898,7 @@ index 18efdc3..c46b564 100644
  	}
  }
  
-@@ -2716,10 +3218,12 @@ draw(void)
+@@ -2716,10 +3225,12 @@ draw(void)
  		cx--;
  
  	drawregion(0, 0, term.col, term.row);
