@@ -1,6 +1,6 @@
 #! /usr/bin/env bash
 
-reponame="chaseleif"
+reponame="chase"
 repodir="/var/db/repos/$reponame"
 
 if [ ! -d "$repodir" ] ; then
