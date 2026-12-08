@@ -175,7 +175,7 @@ index ddc8321..7d1c9c2 100644
  dwm is customized by creating a custom config.h and (re)compiling the source
  code. This keeps it fast, secure and simple.
 diff --git a/dwm.c b/dwm.c
-index 53b393e..1ae6a42 100644
+index 53b393e..154e84f 100644
 --- a/dwm.c
 +++ b/dwm.c
 @@ -22,13 +22,16 @@
@@ -481,7 +481,7 @@ index 53b393e..1ae6a42 100644
  	updategeom();
  	/* init atoms */
  	utf8string = XInternAtom(dpy, "UTF8_STRING", False);
-@@ -2140,6 +2220,248 @@ zoom(const Arg *arg)
+@@ -2140,6 +2220,246 @@ zoom(const Arg *arg)
  	pop(c);
  }
  
@@ -617,10 +617,8 @@ index 53b393e..1ae6a42 100644
 +		if (sprintf(pathpfx, "%s/%s", xdgdatahome, dwmdir) > 0) {
 +			runautostartpath(pathpfx);
 +		}
-+		free(pathpfx);
 +	}
-+	/* check ~/.local/share/dwm
-+	 */
++	/* check ~/.local/share/dwm */
 +	/* space for path segments, separators and nul */
 +	if (!pathpfx)
 +		pathpfx = ecalloc(1, strlen(home) + strlen(localshare)
@@ -706,17 +704,17 @@ index 53b393e..1ae6a42 100644
 +	dup2(fd, STDOUT_FILENO);
 +	dup2(fd, STDERR_FILENO);
 +	close(fd);
-+	if (0) {
++if (0) {
 +dprintf(STDERR_FILENO, "DISPLAY=%s XAUTHORITY=%s\n",
 +getenv("DISPLAY") ? getenv("DISPLAY") : "(unset)",
 +getenv("XAUTHORITY") ? getenv("XAUTHORITY") : "(unset)");
 +} } }
 +*/
 +	if (!strcmp(action, "lock")) spawn(&(Arg){ .v = lockcmd });
-+	else if (!strcmp(action, "restart dwm")) restart_dwm(arg);
 +	else if (!strcmp(action, "logout")) quit(NULL);
 +	else if (!strcmp(action, "reboot")) spawn(&(Arg){ .v = rebootcmd });
 +	else if (!strcmp(action, "shutdown")) spawn(&(Arg){ .v = shutdowncmd });
++	else if (!strcmp(action, "restart dwm")) restart_dwm(arg);
 +
 +close_streams:
 +	pclose (exit_menu);
@@ -730,7 +728,7 @@ index 53b393e..1ae6a42 100644
  int
  main(int argc, char *argv[])
  {
-@@ -2158,6 +2480,7 @@ main(int argc, char *argv[])
+@@ -2158,6 +2478,7 @@ main(int argc, char *argv[])
  		die("pledge");
  #endif /* __OpenBSD__ */
  	scan();
