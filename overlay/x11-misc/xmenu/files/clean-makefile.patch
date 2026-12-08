@@ -1,0 +1,72 @@
+diff --git a/Makefile b/Makefile
+index 75e81af..e7045c4 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4,17 +4,21 @@ PROG = xmenu
+ # paths
+ PREFIX    ?= /usr/local
+ MANPREFIX ?= ${PREFIX}/share/man
+-LOCALINC ?= /usr/local/include
+-LOCALLIB ?= /usr/local/lib
+-X11INC ?= /usr/X11R6/include
+-X11LIB ?= /usr/X11R6/lib
++#LOCALINC ?= /usr/local/include
++#LOCALLIB ?= /usr/local/lib
++#X11INC ?= /usr/X11R6/include
++#X11LIB ?= /usr/X11R6/lib
+ FREETYPEINC ?= /usr/include/freetype2
+ # OpenBSD (uncomment)
+ #FREETYPEINC = ${X11INC}/freetype2
+ 
+ # includes and libs
+-INCS += -I${LOCALINC} -I${X11INC} -I${FREETYPEINC}
+-LIBS += -L${LOCALLIB} -L${X11LIB} -lfontconfig -lXft -lX11 -lXinerama -lImlib2
++INCS += -I${FREETYPEINC}
++LIBS += -lfontconfig -lXft -lX11 -lImlib2
++ifeq ($(XINERAMA),1)
++CFLAGS += -DXINERAMA
++LIBS += -lXinerama
++endif
+ 
+ # flags
+ CFLAGS   += ${DEBUG} -Wall -Wextra ${INCS} ${CPPFLAGS}
+diff --git a/xmenu.c b/xmenu.c
+index 3e1de0e..bd4f4eb 100644
+--- a/xmenu.c
++++ b/xmenu.c
+@@ -14,7 +14,9 @@
+ #include <X11/Xresource.h>
+ #include <X11/XKBlib.h>
+ #include <X11/Xft/Xft.h>
++#ifdef XINERAMA
+ #include <X11/extensions/Xinerama.h>
++#endif
+ #include <Imlib2.h>
+ 
+ /* macros */
+@@ -459,7 +461,9 @@ ealloccolor(const char *s, XftColor *color)
+ static void
+ getmonitor(struct Monitor *mon)
+ {
++#ifdef XINERAMA
+ 	XineramaScreenInfo *info = NULL;
++#endif
+ 	Window dw;          /* dummy variable */
+ 	int di;             /* dummy variable */
+ 	unsigned du;        /* dummy variable */
+@@ -473,6 +477,7 @@ getmonitor(struct Monitor *mon)
+ 	mon->w = DisplayWidth(dpy, screen);
+ 	mon->h = DisplayHeight(dpy, screen);
+ 
++#ifdef XINERAMA
+ 	if ((info = XineramaQueryScreens(dpy, &nmons)) != NULL) {
+ 		int selmon = 0;
+ 
+@@ -495,6 +500,7 @@ getmonitor(struct Monitor *mon)
+ 
+ 		XFree(info);
+ 	}
++#endif
+ 
+ 	if (!pflag) {
+ 		config.posx = cursx;
