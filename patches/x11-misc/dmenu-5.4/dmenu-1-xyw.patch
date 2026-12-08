@@ -1,0 +1,118 @@
+diff --git a/dmenu.1 b/dmenu.1
+index e791d51..4eb735c 100644
+--- a/dmenu.1
++++ b/dmenu.1
+@@ -8,6 +8,12 @@ dmenu \- dynamic menu
+ .IR lines ]
+ .RB [ \-m
+ .IR monitor ]
++.RB [ \-x
++.IR xoffset ]
++.RB [ \-y
++.IR yoffset ]
++.RB [ \-z
++.IR width ]
+ .RB [ \-noi ]
+ .RB [ \-p
+ .IR prompt ]
+@@ -58,6 +64,17 @@ dmenu lists items vertically, with the given number of lines.
+ dmenu is displayed on the monitor number supplied. Monitor numbers are starting
+ from 0.
+ .TP
++.BI \-x " xoffset"
++dmenu is placed at this offset measured from the left side of the screen.
++Offset may be negative.
++.TP
++.BI \-y " yoffset"
++dmenu is placed at this offset measured from the top of the screen.
++Offset may be negative.
++.TP
++.BI \-z " width"
++sets the width of the dmenu window.
++.TP
+ .BI \-noi
+ no input field, intended to be used with a prompt.
+ .TP
+diff --git a/dmenu.c b/dmenu.c
+index a4895da..ed73d03 100644
+--- a/dmenu.c
++++ b/dmenu.c
+@@ -22,7 +22,7 @@
+ /* macros */
+ #define INTERSECT(x,y,w,h,r)  (MAX(0, MIN((x)+(w),(r).x_org+(r).width)  - MAX((x),(r).x_org)) \
+                              * MAX(0, MIN((y)+(h),(r).y_org+(r).height) - MAX((y),(r).y_org)))
+-#define TEXTW(X)              (drw_fontset_getwidth(drw, (X)) + lrpad)
++#define TEXTW(X)              (drw_fontset_getwidth(drw, (X)))
+ 
+ /* enums */
+ enum { SchemeNorm, SchemeSel, SchemeOut, SchemeLast }; /* color schemes */
+@@ -37,6 +37,8 @@ struct item {
+ static char text[BUFSIZ] = "";
+ static char *embed;
+ static int bh, mw, mh;
++static int dmx = 0, dmy = 0; /* put dmenu at this offset */
++static int dmw = 0; /* make dmenu this wide */
+ static int inputw = 0, promptw;
+ static int lrpad; /* sum of left and right padding */
+ static size_t cursor;
+@@ -680,13 +682,13 @@ setup(void)
+ 					break;
+ 
+ 		if (centered) {
+-			mw = MIN(MAX(max_textw() + promptw, min_width), info[i].width);
+-			x = info[i].x_org + ((info[i].width  - mw) / 2);
+-			y = info[i].y_org + ((info[i].height - mh) / menu_height_ratio);
++			mw = (dmw>0)? dmw : MIN(MAX(max_textw() + promptw, min_width), info[i].width);
++			x = info[i].x_org + dmx + ((info[i].width  - mw) / 2);
++			y = info[i].y_org + dmy + ((info[i].height - mh) / menu_height_ratio);
+ 		} else {
+-			x = info[i].x_org;
+-			y = info[i].y_org + (topbar ? 0 : info[i].height - mh);
+-			mw = info[i].width;
++			x = info[i].x_org + dmx;
++			y = info[i].y_org + dmy + (topbar ? 0 : info[i].height - mh);
++			mw = (dmw>0)? dmw : info[i].width;
+ 		}
+ 
+ 		XFree(info);
+@@ -698,13 +700,13 @@ setup(void)
+ 			    parentwin);
+ 
+ 		if (centered) {
+-			mw = MIN(MAX(max_textw() + promptw, min_width), wa.width);
+-			x = (wa.width  - mw) / 2;
+-			y = (wa.height - mh) / 2;
++			mw = (dmw>0)? dmw : MIN(MAX(max_textw() + promptw, min_width), wa.width);
++			x = dmx + (wa.width  - mw) / 2;
++			y = dmy + (wa.height - mh) / 2;
+ 		} else {
+-			x = 0;
+-			y = topbar ? 0 : wa.height - mh;
+-			mw = wa.width;
++			x = dmx;
++			y = dmy + (topbar) ? 0 : wa.height - mh;
++			mw = (dmw>0)? dmw : wa.width;
+ 		}
+ 	}
+ 	promptw = (prompt && *prompt) ? TEXTW(prompt) - lrpad / 4 : 0;
+@@ -746,6 +748,7 @@ static void
+ usage(void)
+ {
+ 	die("usage: dmenu [-bfiv] [-noi] [-l lines] [-p prompt] [-fn font] [-m monitor]\n"
++			"             [-x xoffset] [-y yoffset] [-z width]\n"
+ 	    "             [-nb color] [-nf color] [-sb color] [-sf color] [-w windowid]");
+ }
+ 
+@@ -778,6 +781,12 @@ main(int argc, char *argv[])
+ 			lines = atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "-m"))
+ 			mon = atoi(argv[++i]);
++		else if (!strcmp(argv[i], "-x"))   /* window x offset */
++			dmx = atoi(argv[++i]);
++		else if (!strcmp(argv[i], "-y"))   /* window y offset */
++			dmy = atoi(argv[++i]);
++		else if (!strcmp(argv[i], "-z"))   /* make dmenu this wide */
++			dmw = atoi(argv[++i]);
+ 		else if (!strcmp(argv[i], "-p"))   /* adds prompt to left of input field */
+ 			prompt = argv[++i];
+ 		else if (!strcmp(argv[i], "-fn"))  /* font or font set */

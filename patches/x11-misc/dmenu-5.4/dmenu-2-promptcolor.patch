@@ -1,0 +1,87 @@
+diff --git a/config.def.h b/config.def.h
+index 77da16c..ba549b6 100644
+--- a/config.def.h
++++ b/config.def.h
+@@ -16,6 +16,7 @@ static const char *colors[SchemeLast][2] = {
+ 	[SchemeNorm] = { "#bbbbbb", "#222222" },
+ 	[SchemeSel] = { "#eeeeee", "#005577" },
+ 	[SchemeOut] = { "#000000", "#00ffff" },
++	[SchemePrompt] = { "#444444", "#222222" },
+ };
+ /* -l option; if nonzero, dmenu uses vertical list with given number of lines */
+ static unsigned int lines      = 0;
+diff --git a/dmenu.1 b/dmenu.1
+index 4eb735c..740ee46 100644
+--- a/dmenu.1
++++ b/dmenu.1
+@@ -27,6 +27,10 @@ dmenu \- dynamic menu
+ .IR color ]
+ .RB [ \-sf
+ .IR color ]
++.RB [ \-pf
++.IR color ]
++.RB [ \-pb
++.IR color ]
+ .RB [ \-w
+ .IR windowid ]
+ .P
+@@ -99,6 +103,12 @@ defines the selected background color.
+ .BI \-sf " color"
+ defines the selected foreground color.
+ .TP
++.BI \-pf " color"
++defines the prompt foreground color.
++.TP
++.BI \-pb " color"
++defines the prompt background color.
++.TP
+ .B \-v
+ prints version information to stdout, then exits.
+ .TP
+diff --git a/dmenu.c b/dmenu.c
+index ed73d03..7ef0ab2 100644
+--- a/dmenu.c
++++ b/dmenu.c
+@@ -25,7 +25,7 @@
+ #define TEXTW(X)              (drw_fontset_getwidth(drw, (X)))
+ 
+ /* enums */
+-enum { SchemeNorm, SchemeSel, SchemeOut, SchemeLast }; /* color schemes */
++enum { SchemeNorm, SchemeSel, SchemeOut, SchemePrompt, SchemeLast }; /* color schemes */
+ 
+ struct item {
+ 	char *text;
+@@ -165,7 +165,7 @@ drawmenu(void)
+ 	drw_rect(drw, 0, 0, mw, mh, 1, 1);
+ 
+ 	if (prompt && *prompt) {
+-		drw_setscheme(drw, scheme[SchemeSel]);
++		drw_setscheme(drw, scheme[SchemePrompt]);
+ 		x = drw_text(drw, x, 0, !draw_input? mw: promptw, bh, lrpad / 2, prompt, 0);
+ 	}
+ 	if (draw_input) {
+@@ -747,9 +747,10 @@ setup(void)
+ static void
+ usage(void)
+ {
+-	die("usage: dmenu [-bfiv] [-noi] [-l lines] [-p prompt] [-fn font] [-m monitor]\n"
+-			"             [-x xoffset] [-y yoffset] [-z width]\n"
+-	    "             [-nb color] [-nf color] [-sb color] [-sf color] [-w windowid]");
++  die("usage: dmenu [-bfiv] [-noi] [-l lines] [-p prompt] [-fn font] [-m monitor]\n"
++      "             [-x xoffset] [-y yoffset] [-z width] [-w windowid]\n"
++      "             [-nb color] [-nf color] [-sb color] [-sf color]\n"
++      "             [-pf color] [-pb color]");
+ }
+ 
+ int
+@@ -799,6 +800,10 @@ main(int argc, char *argv[])
+ 			colors[SchemeSel][ColBg] = argv[++i];
+ 		else if (!strcmp(argv[i], "-sf"))  /* selected foreground color */
+ 			colors[SchemeSel][ColFg] = argv[++i];
++		else if (!strcmp(argv[i], "-pf"))  /* prompt foreground color */
++			colors[SchemePrompt][ColFg] = argv[++i];
++		else if (!strcmp(argv[i], "-pb"))  /* prompt background color */
++			colors[SchemePrompt][ColBg] = argv[++i];
+ 		else if (!strcmp(argv[i], "-w"))   /* embedding window id */
+ 			embed = argv[++i];
+ 		else
