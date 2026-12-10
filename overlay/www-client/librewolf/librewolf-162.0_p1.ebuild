@@ -92,7 +92,10 @@ BDEPEND="${PYTHON_DEPS}
 	pgo? (
 		X? (
 			sys-devel/gettext
-			x11-base/xorg-server[xvfb]
+			|| (
+				x11-base/xorg-server[xvfb]
+				x11-base/xlibre-server[xvfb]
+			)
 			x11-apps/xhost
 		)
 		!X? (
