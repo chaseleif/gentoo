@@ -6,6 +6,6 @@
 		<name>Chase Phelps</name>
 	</maintainer>
 	<upstream>
-		<remote-id type="github">chaseleif/dwm</remote-id>
+		<remote-id type="github">bakkeby/dwm-flexipatch</remote-id>
 	</upstream>
 </pkgmetadata>

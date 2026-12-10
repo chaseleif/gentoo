@@ -5,7 +5,7 @@ EAPI=8
 
 inherit git-r3 savedconfig toolchain-funcs
 
-DESCRIPTION="dwm build with selectable patches"
+DESCRIPTION="a dynamic window manager for X11 with flexible patches"
 HOMEPAGE="https://github.com/bakkeby/dwm-flexipatch"
 
 EGIT_REPO_URI="https://github.com/bakkeby/dwm-flexipatch.git"
@@ -17,7 +17,6 @@ KEYWORDS="amd64 ~arm arm64 ppc ppc64 ~riscv x86"
 
 IUSE="xinerama"
 
-#x11-libs/libXft
 RDEPEND="
 	media-libs/fontconfig
 	media-libs/imlib2
