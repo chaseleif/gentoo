@@ -1,0 +1,106 @@
+diff --git a/x.c b/x.c
+index 5df2628..c33ee0c 100644
+--- a/x.c
++++ b/x.c
+@@ -155,8 +155,8 @@ static void ximinstantiate(Display *, XPointer, XPointer);
+ static void ximdestroy(XIM, XPointer, XPointer);
+ static int xicdestroy(XIC, XPointer, XPointer);
+ static void xinit(int, int);
+-static void cresize(int, int);
+-static void xresize(int, int);
++static int cresize(int, int);
++static int xresize(int, int);
+ static void xhints(void);
+ static int xloadcolor(int, const char *, Color *);
+ static void xnormalcols(void);
+@@ -312,9 +312,17 @@ zoom(const Arg *arg)
+ void
+ zoomabs(const Arg *arg)
+ {
++	const double oldsize = usedfontsize;
+ 	xunloadfonts();
+ 	xloadfonts(usedfont, arg->f);
+-	cresize(0, 0);
++
++	if (cresize(0, 0)) {
++		fputs("error setting geometry for font\n", stderr);
++		xunloadfonts();
++		xloadfonts(usedfont, oldsize);
++		if (!cresize(0, 0))
++			fputs("error restoring geometry for font\n", stderr);
++	}
+ 	redraw();
+ 	xhints();
+ }
+@@ -739,14 +747,14 @@ bmotion(XEvent *e)
+ 	mousesel(e, 0);
+ }
+ 
+-void
++int
+ cresize(int width, int height)
+ {
+ 	int col, row;
+ 
+-	if (width != 0)
++	if (width > 0)
+ 		win.w = width;
+-	if (height != 0)
++	if (height > 0)
+ 		win.h = height;
+ 
+ 	col = (win.w - 2 * borderpx) / win.cw;
+@@ -754,25 +762,34 @@ cresize(int width, int height)
+ 	col = MAX(1, col);
+ 	row = MAX(1, row);
+ 
+-	tresize(col, row);
+-	xresize(col, row);
+-	ttyresize(win.tw, win.th);
++	if (!xresize(col, row)) {
++		tresize(col, row);
++		ttyresize(win.tw, win.th);
++		return 0;
++	}
++	return 1;
+ }
+ 
+-void
++int
+ xresize(int col, int row)
+ {
+ 	win.tw = col * win.cw;
+ 	win.th = row * win.ch;
+ 
+-	XFreePixmap(xw.dpy, xw.buf);
+-	xw.buf = XCreatePixmap(xw.dpy, xw.win, win.w, win.h,
+-			DefaultDepth(xw.dpy, xw.scr));
++	Pixmap oldbuf = xw.buf;
++	Pixmap newbuf = XCreatePixmap(xw.dpy, xw.win, win.w, win.h,
++																DefaultDepth(xw.dpy, xw.scr));
++	if (!newbuf)
++		return 1;
++
++	xw.buf = newbuf;
+ 	XftDrawChange(xw.draw, xw.buf);
++	XFreePixmap(xw.dpy, oldbuf);
+ 	xclear(0, 0, win.w, win.h);
+ 
+ 	/* resize to new width */
+ 	xw.specbuf = xrealloc(xw.specbuf, col * sizeof(GlyphFontSpec));
++	return 0;
+ }
+ 
+ ushort
+@@ -1457,6 +1474,11 @@ xdrawglyphfontspecs(const XftGlyphFontSpec *specs, Glyph base, int len, int x, i
+ 		base.fg = defaultattr;
+ 	}
+ 
++	if (!IS_TRUECOL(base.fg) && base.fg >= LEN(colorname))
++		base.fg = defaultfg;
++	if (!IS_TRUECOL(base.bg) && base.bg >= LEN(colorname))
++		base.bg = defaultbg;
++
+ 	if (IS_TRUECOL(base.fg)) {
+ 		colfg.alpha = 0xffff;
+ 		colfg.red = TRUERED(base.fg);
