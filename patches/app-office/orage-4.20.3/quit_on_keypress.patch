@@ -1,0 +1,15 @@
+diff --git a/src/orage-application.c b/src/orage-application.c
+index 87d7098..c805326 100644
+--- a/src/orage-application.c
++++ b/src/orage-application.c
+@@ -236,6 +236,10 @@ static void orage_application_activate (GApplication *app)
+         g_signal_connect (window, "delete_event",
+                           G_CALLBACK (window_delete_event_cb), self);
+ 
++        /* Quit on keypress */
++        g_signal_connect (window, "key-press-event",
++                          G_CALLBACK (window_delete_event_cb), self);
++
+         self->window = window;
+ 
+         /* XXX: TODO check if this line is needed for main window (it is copied
