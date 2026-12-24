@@ -12,7 +12,7 @@ index 1eb5679..1a7dca2 100644
  module (gif);
 diff --git a/gdk-pixbuf/io-ff.c b/gdk-pixbuf/io-ff.c
 new file mode 100644
-index 0000000..56d6e81
+index 0000000..19b6cf4
 --- /dev/null
 +++ b/gdk-pixbuf/io-ff.c
 @@ -0,0 +1,407 @@
@@ -40,6 +40,7 @@ index 0000000..56d6e81
 +#include <stdio.h>
 +#include <string.h>
 +#include <glib-object.h>
++#define GDK_PIXBUF_ENABLE_BACKEND
 +#include <gdk-pixbuf/gdk-pixbuf.h>
 +
 +static uint8_t ff_u16_to_u8(const uint8_t *p);
@@ -355,8 +356,7 @@ index 0000000..56d6e81
 +
 +  if (gdk_pixbuf_get_colorspace(pixbuf) != GDK_COLORSPACE_RGB ||
 +      gdk_pixbuf_get_bits_per_sample(pixbuf) != 8 ||
-+      w < 1 || h < 1 ||
-+      (channels != 3 && channels != 4)) {
++      w < 1 || h < 1 || channels < 3 || channels > 4) {
 +    ff_set_error("Unsupported pixbuf format", e);
 +    return FALSE;
 +  }
@@ -371,7 +371,7 @@ index 0000000..56d6e81
 +  for (y=0; y<h; ++y) {
 +    row = pixels + y * rowstride;
 +    for (x=0; x<w; ++x) {
-+      p = row + x * channels;
++      p = row + x * 4;
 +      alpha = (hasalpha)? p[3] : 255;
 +
 +      if (!write_u8_as_u16(f, p[0]) ||
