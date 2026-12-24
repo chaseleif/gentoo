@@ -12,10 +12,10 @@ index 1eb5679..1a7dca2 100644
  module (gif);
 diff --git a/gdk-pixbuf/io-ff.c b/gdk-pixbuf/io-ff.c
 new file mode 100644
-index 0000000..19b6cf4
+index 0000000..5254edb
 --- /dev/null
 +++ b/gdk-pixbuf/io-ff.c
-@@ -0,0 +1,407 @@
+@@ -0,0 +1,412 @@
 +/* GdkPixbuf library - farbfeld image loader
 + *
 + * Copyright (C) 2026  Chase Phelps <chaseleif@icloud.com>
@@ -284,6 +284,11 @@ index 0000000..19b6cf4
 +  out_w = (int)w;
 +  out_h = (int)h;
 +  (*context->size_func)(&out_w, &out_h, context->user_data);
++
++  if (!out_w || !out_h) {
++    ret = TRUE;
++    goto out;
++  }
 +
 +  if (out_w < 1 || out_h < 1) {
 +    ff_set_error("Invalid requested size", e);
