@@ -1,0 +1,476 @@
+diff --git a/gdk-pixbuf/gdk-pixbuf-io.c b/gdk-pixbuf/gdk-pixbuf-io.c
+index 1eb5679..1a7dca2 100644
+--- a/gdk-pixbuf/gdk-pixbuf-io.c
++++ b/gdk-pixbuf/gdk-pixbuf-io.c
+@@ -716,6 +716,7 @@ gdk_pixbuf_io_init (void)
+   extern void _gdk_pixbuf__##type##_fill_info   (GdkPixbufFormat *info);   \
+   extern void _gdk_pixbuf__##type##_fill_vtable (GdkPixbufModule *module)
+ 
++module (ff);
+ module (png);
+ module (jpeg);
+ module (gif);
+diff --git a/gdk-pixbuf/io-ff.c b/gdk-pixbuf/io-ff.c
+new file mode 100644
+index 0000000..56d6e81
+--- /dev/null
++++ b/gdk-pixbuf/io-ff.c
+@@ -0,0 +1,407 @@
++/* GdkPixbuf library - farbfeld image loader
++ *
++ * Copyright (C) 2026  Chase Phelps <chaseleif@icloud.com>
++ *
++ * Authors: Chase Phelps <chaseleif@icloud.com>
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, see <http://www.gnu.org/licenses/>.
++ */
++
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++#include <glib-object.h>
++#include <gdk-pixbuf/gdk-pixbuf.h>
++
++static uint8_t ff_u16_to_u8(const uint8_t *p);
++static gboolean write_u32_as_4_u8(FILE *f, uint32_t value);
++static gboolean write_u8_as_u16(FILE *f, uint8_t value);
++static void ff_set_error(const char *msg, GError **e);
++static gboolean ff_parse_header(uint8_t *header,
++                                uint32_t *w,
++                                uint32_t *h,
++                                GError **e);
++static GdkPixbuf *ff_load_file(FILE *f, GError **e);
++static gpointer ff_start_stream(GdkPixbufModuleSizeFunc size_func,
++                                GdkPixbufModulePreparedFunc prepared_func,
++                                GdkPixbufModuleUpdatedFunc updated_func,
++                                gpointer user_data,
++                                GError **e);
++static gboolean ff_end_stream(gpointer context, GError **e);
++static gboolean ff_read_stream(gpointer context,
++                                const uint8_t *buf,
++                                uint32_t size,
++                                GError **e);
++static gboolean ff_save_file(FILE *f,
++                              GdkPixbuf *pixbuf,
++                              char **keys,
++                              char **vals,
++                              GError **e);
++void fill_vtable(GdkPixbufModule *module);
++void fill_info(GdkPixbufFormat *info);
++
++typedef struct {
++  GdkPixbufModuleSizeFunc size_func;
++  GdkPixbufModulePreparedFunc prepared_func;
++  GdkPixbufModuleUpdatedFunc updated_func;
++  gpointer user_data;
++
++  GByteArray *bytes;
++}FarbfeldContext;
++
++uint8_t
++ff_u16_to_u8(const uint8_t *p)
++{
++  uint32_t value = ((uint32_t)p[0] << 8) | p[1];
++  return (uint8_t)((value + 128) / 257);
++}
++
++gboolean
++write_u32_as_4_u8(FILE *f, uint32_t value)
++{
++  uint8_t bytes[4] = {
++    (uint8_t)(value >> 24),
++    (uint8_t)(value >> 16),
++    (uint8_t)(value >> 8),
++    (uint8_t)value
++  };
++  return fwrite(bytes, 1, sizeof(bytes), f) == sizeof(bytes);
++}
++
++gboolean
++write_u8_as_u16(FILE *f, uint8_t value)
++{
++  uint16_t scaled = (uint16_t)value * 257;
++  uint8_t bytes[2] = {
++    (uint8_t)(scaled>>8),
++    (uint8_t)scaled
++  };
++
++  return fwrite(bytes, 1, sizeof(bytes), f) == sizeof(bytes);
++}
++
++void
++ff_set_error(const char *msg, GError **e)
++{
++  g_set_error(e, G_IO_ERROR, G_IO_ERROR_FAILED,
++               "Farbfeld image error: %s", msg);
++}
++
++gboolean
++ff_parse_header(uint8_t *header, uint32_t *w, uint32_t *h, GError **e)
++{
++  if (memcmp("farbfeld", header, 8)) {
++    ff_set_error("Invalid file header", e);
++    return FALSE;
++  }
++
++  *w = ((uint32_t)header[8] << 24) |
++        ((uint32_t)header[9] << 16) |
++        ((uint32_t)header[10] << 8) |
++        (uint32_t)header[11];
++  *h = ((uint32_t)header[12] << 24) |
++        ((uint32_t)header[13] << 16) |
++        ((uint32_t)header[14] << 8) |
++        (uint32_t)header[15];
++  if (!w || !h ||
++      *w > INT_MAX || *h > INT_MAX ||
++      (size_t)*w > (SIZE_MAX-16) / 8 / *h) {
++    ff_set_error("Invalid image dimensions", e);
++    return FALSE;
++  }
++  return TRUE;
++}
++
++GdkPixbuf *
++ff_frombytes(size_t w, size_t h, FILE *f, GByteArray *bytes, GError **e)
++{
++  GdkPixbuf *pixbuf;
++  const uint8_t *data;
++  uint8_t *pixels;
++  uint8_t *row;
++  uint8_t *p;
++  const uint8_t *rgba;
++  int rowstride;
++  size_t count;
++  size_t y;
++  size_t x;
++
++  count = w * h;
++  if (!f) {
++    if (bytes->len != 16 + count * 8) {
++      ff_set_error("Unexpected image size", e);
++      return NULL;
++    }
++    data = bytes->data + 8;
++  }
++
++  pixbuf = gdk_pixbuf_new(GDK_COLORSPACE_RGB, TRUE, 8, (int)w, (int)h);
++  if (pixbuf == NULL) {
++    ff_set_error("Unable to allocate memory to load image", e);
++    return NULL;
++  }
++
++  pixels = gdk_pixbuf_get_pixels(pixbuf);
++  rowstride = gdk_pixbuf_get_rowstride(pixbuf);
++
++  for (y=0; y<h; ++y) {
++    row = pixels + y * rowstride;
++    for (x=0; x<w; ++x) {
++      if (f) {
++        if (fread(rgba, 1, 8, f) != 8) {
++          ff_set_error("Incomplete image file", e);
++          g_object_unref(pixbuf);
++          return NULL;
++        }
++      }
++      else {
++        data += 8;
++        rgba = data;
++      }
++
++      p = row + x * 4;
++      p[0] = ff_u16_to_u8(&rgba[0]);
++      p[1] = ff_u16_to_u8(&rgba[2]);
++      p[2] = ff_u16_to_u8(&rgba[4]);
++      p[3] = ff_u16_to_u8(&rgba[6]);
++      --count;
++    }
++  }
++
++  if (count || y != h || x != w) {
++    g_object_unref(pixbuf);
++    ff_set_error("Unexpected image dimensions", e);
++    return NULL;
++  }
++
++  return pixbuf;
++}
++
++GdkPixbuf *
++ff_load_file(FILE *f, GError **e)
++{
++  uint32_t w;
++  uint32_t h;
++  uint8_t header[16];
++
++  if (fread(header, 1, sizeof(header), f) != sizeof(header)) {
++    ff_set_error("Unable to read header", e);
++    return NULL;
++  }
++
++  if (!ff_parse_header(header, &w, &h, e))
++    return NULL;
++
++  return ff_frombytes(w, h, f, NULL, e);
++}
++
++gpointer
++ff_start_stream(GdkPixbufModuleSizeFunc size_func,
++                GdkPixbufModulePreparedFunc prepared_func,
++                GdkPixbufModuleUpdatedFunc updated_func,
++                gpointer user_data,
++                GError **e)
++{
++  FarbfeldContext *context;
++
++  g_assert(size_func != NULL);
++  g_assert(prepared_func != NULL);
++  g_assert(updated_func != NULL);
++
++  context = g_try_malloc(sizeof(FarbfeldContext));
++  if (!context) {
++    ff_set_error ("Failed to allocate context", e);
++    return NULL;
++  }
++
++  context->size_func = size_func;
++  context->prepared_func = prepared_func;
++  context->updated_func = updated_func;
++  context->user_data = user_data;
++  context->bytes = g_byte_array_new();
++
++  if (context->bytes == NULL) {
++    g_free(context);
++    ff_set_error ("Failed to allocate image buffer", e);
++    return NULL;
++  }
++  return (gpointer)context;
++}
++
++gboolean
++ff_end_stream(gpointer data, GError **e)
++{
++  FarbfeldContext *context = (FarbfeldContext*)data;
++  GdkPixbuf *pixbuf = NULL;
++  GdkPixbuf *scaled;
++  uint32_t w;
++  uint32_t h;
++  int out_w;
++  int out_h;
++  gboolean ret = FALSE;
++
++  if (!context)
++    return FALSE;
++
++  if (context->bytes->len < 16) {
++    ff_set_error("Incomplete header", e);
++    goto out;
++  }
++
++  if (!ff_parse_header(context->bytes->data, &w, &h, e))
++    goto out;
++
++  out_w = (int)w;
++  out_h = (int)h;
++  (*context->size_func)(&out_w, &out_h, context->user_data);
++
++  if (out_w < 1 || out_h < 1) {
++    ff_set_error("Invalid requested size", e);
++    goto out;
++  }
++
++  pixbuf = ff_frombytes(w, h, NULL, context->bytes, e);
++  if (pixbuf == NULL)
++    goto out;
++
++  if (out_w != (int)w || out_h != (int)h) {
++    scaled = gdk_pixbuf_scale_simple(pixbuf, out_w, out_h, GDK_INTERP_BILINEAR);
++    if (scaled == NULL) {
++      ff_set_error("Unable to scale image", e);
++      goto out;
++    }
++
++    g_object_unref(pixbuf);
++    pixbuf = scaled;
++  }
++
++  (*context->prepared_func)(pixbuf, NULL, context->user_data);
++  (*context->updated_func)(pixbuf, 0, 0, out_w, out_h, context->user_data);
++
++  ret = TRUE;
++
++out:
++  if (pixbuf != NULL)
++    g_object_unref(pixbuf);
++  g_byte_array_unref(context->bytes);
++  g_free(context);
++  return ret;
++}
++
++gboolean
++ff_read_stream(gpointer data, const uint8_t *buf, uint32_t size, GError **e)
++{
++  FarbfeldContext *context = (FarbfeldContext*)data;
++  if (context == NULL || (buf == NULL && size != 0)) {
++    ff_set_error("Invalid image data", e);
++    return FALSE;
++  }
++
++  if (size > UINT_MAX - context->bytes->len) {
++    ff_set_error("Image is too large", e);
++    return FALSE;
++  }
++
++  g_byte_array_append(context->bytes, buf, size);
++  return TRUE;
++}
++
++gboolean
++ff_save_file(FILE *f, GdkPixbuf *pixbuf, char **keys, char **vals, GError **e)
++{
++  const int w = gdk_pixbuf_get_width(pixbuf);
++  const int h = gdk_pixbuf_get_height(pixbuf);
++  const int channels = gdk_pixbuf_get_n_channels(pixbuf);
++  const int rowstride = gdk_pixbuf_get_rowstride(pixbuf);
++  const gboolean hasalpha = gdk_pixbuf_get_has_alpha(pixbuf);
++  const uint8_t *pixels = gdk_pixbuf_get_pixels(pixbuf);
++  const uint8_t *row;
++  const uint8_t *p;
++  size_t y;
++  size_t x;
++  uint8_t alpha;
++
++  (void)keys;
++  (void)vals;
++
++  if (gdk_pixbuf_get_colorspace(pixbuf) != GDK_COLORSPACE_RGB ||
++      gdk_pixbuf_get_bits_per_sample(pixbuf) != 8 ||
++      w < 1 || h < 1 ||
++      (channels != 3 && channels != 4)) {
++    ff_set_error("Unsupported pixbuf format", e);
++    return FALSE;
++  }
++
++  if (fwrite("farbfeld", 1, 8, f) != 8 ||
++      !write_u32_as_4_u8(f, (uint32_t)w) ||
++      !write_u32_as_4_u8(f, (uint32_t)h)) {
++    ff_set_error("Header creation failed", e);
++    return FALSE;
++  }
++
++  for (y=0; y<h; ++y) {
++    row = pixels + y * rowstride;
++    for (x=0; x<w; ++x) {
++      p = row + x * channels;
++      alpha = (hasalpha)? p[3] : 255;
++
++      if (!write_u8_as_u16(f, p[0]) ||
++          !write_u8_as_u16(f, p[1]) ||
++          !write_u8_as_u16(f, p[2]) ||
++          !write_u8_as_u16(f, alpha)) {
++        ff_set_error("Failure writing image", e);
++        return FALSE;
++      }
++    }
++  }
++
++  return TRUE;
++}
++
++G_MODULE_EXPORT
++void
++fill_vtable(GdkPixbufModule *module)
++{
++  module->load = ff_load_file;
++  module->save = ff_save_file;
++  module->begin_load = ff_start_stream;
++  module->load_increment = ff_read_stream;
++  module->stop_load = ff_end_stream;
++}
++
++G_MODULE_EXPORT
++void
++fill_info(GdkPixbufFormat *info)
++{
++  static const GdkPixbufModulePattern signature[] = {
++    { "farbfeld", NULL, 100 },
++    { NULL, NULL, 0 }
++  };
++  static const char *mime_types[] = {
++    "image/x-farbfeld",
++    NULL
++  };
++  static const char *extensions[] = {
++    "ff",
++    NULL
++  };
++
++  info->name = "ff";
++  info->signature = (GdkPixbufModulePattern*)signature;
++  info->description = "FF";
++  info->mime_types = (char**)mime_types;
++  info->extensions = (char**)extensions;
++  info->flags = GDK_PIXBUF_FORMAT_THREADSAFE;
++  info->license = "LGPL";
++}
+diff --git a/gdk-pixbuf/meson.build b/gdk-pixbuf/meson.build
+index 16d97e7..e51142d 100644
+--- a/gdk-pixbuf/meson.build
++++ b/gdk-pixbuf/meson.build
+@@ -6,6 +6,10 @@ subdir('pixops')
+ #  - enabled: condition for building
+ 
+ loaders = {
++  'ff': {
++    'sources': [ 'io-ff.c' ],
++    'enabled': enabled_loaders.contains('ff'),
++  },
+   'png': {
+     'sources': [ 'io-png.c' ],
+     'enabled': enabled_loaders.contains('png'),
+diff --git a/meson.build b/meson.build
+index 2bd6092..fb05ab6 100644
+--- a/meson.build
++++ b/meson.build
+@@ -251,6 +251,11 @@ gdk_pixbuf_conf.set('USE_GMODULE', build_modules)
+ enabled_loaders = []
+ loaders_deps = []
+ 
++ff_opt = get_option('ff')
++if not ff_opt.disabled()
++  enabled_loaders += 'ff'
++endif
++
+ if jnigraphics_dep.found()
+   loaders_deps += jnigraphics_dep
+   enabled_loaders += 'android'
+@@ -324,6 +329,7 @@ if not others_opt.disabled()
+   enabled_loaders += [
+     'ani',
+     'bmp',
++    'ff',
+     'icns',
+     'ico',
+     'pnm',
+diff --git a/meson_options.txt b/meson_options.txt
+index d49e530..d488074 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -1,3 +1,7 @@
++option('ff',
++       description: 'Enable FF loader',
++       type: 'feature',
++       value: 'auto')
+ option('png',
+        description: 'Enable PNG loader (requires libpng)',
+        type: 'feature',
