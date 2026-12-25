@@ -1,0 +1,31 @@
+diff --git a/driver/dialog.c b/driver/dialog.c
+index d89ebb7..5907b9c 100644
+--- a/driver/dialog.c
++++ b/driver/dialog.c
+@@ -435,6 +435,8 @@ draw_dialog_line (window_state *ws, Drawable d, dialog_line *line,
+ 
+   /* Clear out the area we're about to overwrite.
+    */
++  nlines = XftTextExtentsUtf8_multi (ws->dpy, line->font, (FcChar8 *) text,
++                                     strlen(text), &overall);
+   h = nlines * (line->font->ascent + line->font->descent) + ypad*2;
+   if (clear_p)
+     {
+@@ -475,8 +477,6 @@ draw_dialog_line (window_state *ws, Drawable d, dialog_line *line,
+ 
+   /* Draw the text inside our box.
+    */
+-  nlines = XftTextExtentsUtf8_multi (ws->dpy, line->font, (FcChar8 *) text,
+-                                     strlen(text), &overall);
+   w = overall.width - overall.x;
+   switch (align) {
+   case LEFT:   left = left + xpad; break;
+@@ -492,7 +492,7 @@ draw_dialog_line (window_state *ws, Drawable d, dialog_line *line,
+   rect.x = MAX (oleft, MAX (left, tleft + clip_w));
+   rect.width = MIN (oright, right) - rect.x - clip_w;
+   rect.y = y + ypad - overall.y + line->font->ascent;
+-  rect.height = overall.height;
++  rect.height = nlines * (line->font->ascent + line->font->descent);
+ 
+   XftDrawSetClipRectangles (ws->xftdraw, 0, 0, &rect, 1);
+ 
