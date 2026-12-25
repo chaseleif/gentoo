@@ -1,5 +1,5 @@
 diff --git a/driver/dialog.c b/driver/dialog.c
-index d89ebb7..5907b9c 100644
+index d89ebb7..9bc261a 100644
 --- a/driver/dialog.c
 +++ b/driver/dialog.c
 @@ -435,6 +435,8 @@ draw_dialog_line (window_state *ws, Drawable d, dialog_line *line,
@@ -25,7 +25,7 @@ index d89ebb7..5907b9c 100644
    rect.width = MIN (oright, right) - rect.x - clip_w;
    rect.y = y + ypad - overall.y + line->font->ascent;
 -  rect.height = overall.height;
-+  rect.height = nlines * (line->font->ascent + line->font->descent);
++  rect.height = h;
  
    XftDrawSetClipRectangles (ws->xftdraw, 0, 0, &rect, 1);
  
